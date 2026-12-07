@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 iptables = "0.6.0"
 pnet = "0.35.0"
+rust256 = "0.1.0"
 
 [[bin]]
 name = "knocker-daemon"
@@ -16,4 +17,4 @@ name = "knocker-client"
 path = "src/bin/client.rs"
 
 [lib]
-path = "src/sequence.rs"
+path = "src/lib.rs"

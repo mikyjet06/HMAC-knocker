@@ -7,9 +7,11 @@ use pnet::packet::ipv4::Ipv4Packet;
 use pnet::packet::tcp::TcpPacket;
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use port_knocker::generate_sequence;
 
 #[derive(Debug)]
-enum state {
+enum State {
     Knocking { next: usize },
     Unlocked { next: usize },
 }
@@ -17,9 +19,12 @@ enum state {
 fn main() {
     let ints = datalink::interfaces();
 
-    let seq = vec![1000, 2000];
-    let mut map: HashMap<Ipv4Addr, state> = HashMap::new();
-
+    let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    let seq = generate_sequence(time);
+    let mut map: HashMap<Ipv4Addr, State> = HashMap::new();
+    println!("{:?}", seq);
+}
+/*
     let interface = ints
         .into_iter()
         .filter(|iface| iface.name == "wlan0")
@@ -42,7 +47,7 @@ fn main() {
     }
 }
 
-fn state_machine(packet: &[u8], unlock: &Vec<u16>, map: &mut HashMap<Ipv4Addr, state>) {
+fn state_machine(packet: &[u8], unlock: &Vec<u16>, map: &mut HashMap<Ipv4Addr, State>) {
     let packet = EthernetPacket::new(packet).unwrap();
     let ip_packet = Ipv4Packet::new(packet.payload()).unwrap();
     if ip_packet.get_next_level_protocol() != IpNextHeaderProtocols::Tcp {
@@ -66,7 +71,7 @@ fn state_machine(packet: &[u8], unlock: &Vec<u16>, map: &mut HashMap<Ipv4Addr, s
 
     dbg!(&map);
     match map.get_mut(&ip_addr) {
-        Some(state::Knocking { next }) => {
+        Some(State::Knocking { next }) => {
             if unlock[*next] == port {
                 *next += 1;
                 println!("next");
@@ -74,17 +79,17 @@ fn state_machine(packet: &[u8], unlock: &Vec<u16>, map: &mut HashMap<Ipv4Addr, s
                 *next = 0;
             }
             if *next == unlock.len() {
-                *map.get_mut(&ip_addr).unwrap() = state::Unlocked {
+                *map.get_mut(&ip_addr).unwrap() = State::Unlocked {
                     next: unlock.len() - 1,
                 };
                 let res = ipt.insert("filter", "INPUT", &rule, 1);
                 println!("{res:?}");
             }
         }
-        Some(state::Unlocked { next }) => {
+        Some(State::Unlocked { next }) => {
             if unlock[*next] == port {
                 if *next == 0 {
-                    *map.get_mut(&ip_addr).unwrap() = state::Knocking {
+                    *map.get_mut(&ip_addr).unwrap() = State::Knocking {
                         next: 0,
                     };
                     let res = ipt.delete("filter", "INPUT", &rule);
@@ -99,11 +104,12 @@ fn state_machine(packet: &[u8], unlock: &Vec<u16>, map: &mut HashMap<Ipv4Addr, s
         }
         None => {
             if unlock[0] == port {
-                map.insert(ip_addr, state::Knocking { next: 1 });
+                map.insert(ip_addr, State::Knocking { next: 1 });
             } else {
-                map.insert(ip_addr, state::Knocking { next: 0 });
+                map.insert(ip_addr, State::Knocking { next: 0 });
             }
             dbg!(map.get(&ip_addr));
         }
     }
 }
+*/
